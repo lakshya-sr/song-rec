@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Song Recommender API Console</title>
+<link rel="stylesheet" href="/console.css">
+<script src="/console.js" defer></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="frame intro">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Song Recommender</div>
+    <h1>API Console</h1>
+    <p>Find a track, explore its audio neighbors, or check the catalog service.</p>
+  </div>
+</header>
+<main class="frame layout">
+  <section class="request panel" aria-labelledby="request-title">
+    <h2 id="request-title">Request</h2>
+    <label for="endpoint">Endpoint</label>
+    <select id="endpoint">
+      <option value="search">GET /search</option>
+      <option value="recommend">GET /recommend</option>
+      <option value="health">GET /health</option>
+    </select>
+    <form id="request-form">
+      <div id="search-fields">
+        <label for="query">Track or artist</label>
+        <input id="query" type="search" value="Gen Hoshino" maxlength="120" required>
+      </div>
+      <div id="recommend-fields" hidden>
+        <label for="track-id">Track ID</label>
+        <input id="track-id" value="5SuOikwiRyPMVoIQDJUgSV" required disabled>
+        <label for="count">Number of results</label>
+        <input id="count" type="number" min="1" max="50" value="5" required disabled>
+        <label class="checkbox"><input id="clean-only" type="checkbox" disabled> Exclude explicit tracks</label>
+      </div>
+      <p class="health-note" id="health-fields" hidden>Returns service status and the number of tracks in the catalog.</p>
+      <div class="path" id="request-path" aria-label="Request path"></div>
+      <button class="primary" id="send" type="submit">Send request <span aria-hidden="true">→</span></button>
+    </form>
+  </section>
+  <section class="response panel" aria-labelledby="response-title">
+    <div class="response-heading">
+      <h2 id="response-title">Response</h2>
+      <p id="status" role="status"></p>
+    </div>
+    <div id="results"><p class="empty">Send a request to see the response.</p></div>
+    <details id="raw-panel" hidden>
+      <summary>Raw response</summary>
+      <pre id="raw"></pre>
+    </details>
+  </section>
+</main>
+</body>
+</html>

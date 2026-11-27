@@ -1,0 +1,216 @@
+{
+  "classification": {
+    "Logistic regression": {
+      "parameters": {
+        "logisticregression__C": 0.1,
+        "logisticregression__class_weight": "balanced"
+      },
+      "cv_score": 0.24883578311048063,
+      "cv_sd": 0.0026296122909275797,
+      "accuracy": 0.5353799866280365,
+      "precision": 0.14770216526734423,
+      "recall": 0.6817950025497195,
+      "f1": 0.24280395895759557,
+      "auc": 0.6390526953838418
+    },
+    "Decision tree": {
+      "parameters": {
+        "decisiontreeclassifier__class_weight": "balanced",
+        "decisiontreeclassifier__criterion": "gini",
+        "decisiontreeclassifier__max_depth": 4
+      },
+      "cv_score": 0.2592546433895963,
+      "cv_sd": 0.0010292514190109096,
+      "accuracy": 0.5789503008691776,
+      "precision": 0.15769513090286275,
+      "recall": 0.6573176950535441,
+      "f1": 0.2543660582141095,
+      "auc": 0.6470126145009394
+    },
+    "Random Forest (Bagging)": {
+      "parameters": {
+        "randomforestclassifier__max_depth": 10,
+        "randomforestclassifier__n_estimators": 50
+      },
+      "cv_score": 0.2835266000946857,
+      "cv_sd": 0.004581637217057193,
+      "accuracy": 0.6094829507466013,
+      "precision": 0.17616114960225815,
+      "recall": 0.7001529831718512,
+      "f1": 0.2814966683751922,
+      "auc": 0.7023954827907567
+    },
+    "AdaBoost (Boosting)": {
+      "parameters": {
+        "adaboostclassifier__learning_rate": 1.0,
+        "adaboostclassifier__n_estimators": 100
+      },
+      "cv_score": 0.0022791620188215692,
+      "cv_sd": 0.0016371618584189278,
+      "accuracy": 0.8909070648540227,
+      "precision": 0.6153846153846154,
+      "recall": 0.00407955124936257,
+      "f1": 0.008105369807497468,
+      "auc": 0.6812270372533369
+    },
+    "Ensemble Voting Classifier": {
+      "parameters": {},
+      "cv_score": 0.2700763619014215,
+      "cv_sd": 0.003798204561330712,
+      "accuracy": 0.5528749721417429,
+      "precision": 0.16228558699042103,
+      "recall": 0.7429882712901581,
+      "f1": 0.2663863241612579,
+      "auc": 0.6867460867538762
+    }
+  },
+  "regression": {
+    "Multiple linear regression": {
+      "parameters": {},
+      "cv_score": 20.231134746980292,
+      "cv_sd": 0.039584920070180774,
+      "mse": 414.94682713044574,
+      "rmse": 20.37024366890209,
+      "mae": 16.844487053290383,
+      "r2": 0.028951297061661996
+    },
+    "Polynomial regression": {
+      "parameters": {
+        "polynomialfeatures__degree": 2
+      },
+      "cv_score": 19.733147422708164,
+      "cv_sd": 0.051968053105134776,
+      "mse": 396.68213232935074,
+      "rmse": 19.91688058731464,
+      "mae": 16.147727080009975,
+      "r2": 0.07169390174385748
+    },
+    "Ridge regression": {
+      "parameters": {
+        "ridge__alpha": 10.0
+      },
+      "cv_score": 20.231131561295328,
+      "cv_sd": 0.039571544147442496,
+      "mse": 414.9461004918108,
+      "rmse": 20.37022583310776,
+      "mae": 16.844536779488305,
+      "r2": 0.028952997524125723
+    },
+    "Random Forest Regressor (Bagging)": {
+      "parameters": {
+        "randomforestregressor__max_depth": 12,
+        "randomforestregressor__n_estimators": 50
+      },
+      "cv_score": 18.925568367496663,
+      "cv_sd": 0.0748604576599538,
+      "mse": 359.300939731081,
+      "rmse": 18.955235153674064,
+      "mae": 15.193474448519016,
+      "r2": 0.15917248023513686
+    },
+    "Ensemble Voting Regressor": {
+      "parameters": {},
+      "cv_score": 19.710471501027186,
+      "cv_sd": 0.053073736377220106,
+      "mse": 393.12216389318013,
+      "rmse": 19.827308538810307,
+      "mae": 16.317337599447665,
+      "r2": 0.08002485526951997
+    }
+  },
+  "classification_winner": "Random Forest (Bagging)",
+  "regression_winner": "Random Forest Regressor (Bagging)",
+  "majority_accuracy": 0.8907399153108981,
+  "mean_baseline_rmse": 20.67168268538692,
+  "cf_playlists": 1000,
+  "cf_tracks_matched": 1819,
+  "audit": {
+    "raw_rows": 114000,
+    "tracks": 89740,
+    "missing_required_rows": 1,
+    "repeated_id_rows": 24259,
+    "genre_count": 114,
+    "missing_by_column": {
+      "Unnamed: 0": 0,
+      "track_id": 0,
+      "artists": 1,
+      "album_name": 1,
+      "track_name": 1,
+      "popularity": 0,
+      "duration_ms": 0,
+      "explicit": 0,
+      "danceability": 0,
+      "energy": 0,
+      "key": 0,
+      "loudness": 0,
+      "mode": 0,
+      "speechiness": 0,
+      "acousticness": 0,
+      "instrumentalness": 0,
+      "liveness": 0,
+      "valence": 0,
+      "tempo": 0,
+      "time_signature": 0,
+      "track_genre": 0
+    }
+  },
+  "train": 71792,
+  "test": 17948,
+  "positive_rate": 0.10927122799197682,
+  "pca_components": 8,
+  "pca_variance": 0.9146602319940665,
+  "genre_precision_at_10": 0.14639999999999997,
+  "random_genre_precision_at_10": 0.011600000000000001,
+  "example": [
+    {
+      "track_id": "3NpbGCDrcQTERaZb5dHhd3",
+      "track_name": "Nain Ta Heere (From \"Jugjugg Jeeyo\")",
+      "artists": "Guru Randhawa;Asees Kaur",
+      "track_genre": "hip-hop|pop",
+      "explicit": false,
+      "probability_popularity_ge_60": 0.6928,
+      "predicted_popularity": 41.01,
+      "audio_distance": 0.1711000055
+    },
+    {
+      "track_id": "0prr6bXHmFqmLyRJgbUVK7",
+      "track_name": "Cachorrinho (feat. Tierry) - Ao Vivo",
+      "artists": "Ferrugem;Tierry",
+      "track_genre": "pagode",
+      "explicit": false,
+      "probability_popularity_ge_60": 0.5155,
+      "predicted_popularity": 37.92,
+      "audio_distance": 0.2653999925
+    },
+    {
+      "track_id": "6WS26vbPF2Wd29NUWnPZOi",
+      "track_name": "Missing You",
+      "artists": "Busy Signal",
+      "track_genre": "j-dance",
+      "explicit": false,
+      "probability_popularity_ge_60": 0.6907,
+      "predicted_popularity": 38.24,
+      "audio_distance": 0.2673000097
+    },
+    {
+      "track_id": "5Os2tLxqWCi3FexbWdWDAm",
+      "track_name": "Te Marchaste",
+      "artists": "Ozuna",
+      "track_genre": "latin|latino|reggae|reggaeton",
+      "explicit": false,
+      "probability_popularity_ge_60": 0.6083,
+      "predicted_popularity": 40.73,
+      "audio_distance": 0.2775000036
+    },
+    {
+      "track_id": "2irfIx2VfpK4VpdPDeUaKP",
+      "track_name": "You Lord",
+      "artists": "Rygin King",
+      "track_genre": "dancehall|j-dance",
+      "explicit": false,
+      "probability_popularity_ge_60": 0.6868,
+      "predicted_popularity": 39.45,
+      "audio_distance": 0.285100013
+    }
+  ]
+}
