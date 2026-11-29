@@ -9,23 +9,24 @@
 - **Candidate Name:** [Candidate Name]
 - **Seat Number:** [Seat Number]
 - **PRN Number:** [PRN Number]
-- **Problem Statement:** *Design, evaluate, and deploy a Hybrid Content-Collaborative Song Recommendation and Popularity Prediction Engine using syllabus-aligned Machine Learning algorithms and Ensemble techniques.*
+- **Problem Statement:** *Design, evaluate, and deploy a Hybrid Content-Collaborative Song Recommendation System using syllabus-aligned Machine Learning algorithms (k-NN, PCA, SVD, k-Means), evaluated with industry-standard ranking metrics on the Spotify Million Playlist Dataset.*
 
 ---
 
 ## Executive Summary
-This project addresses the real-world challenge of music discovery and song popularity forecasting. By integrating **acoustic content analysis** (114,000 Spotify tracks) with **real user co-occurrence patterns** (Spotify Million Playlist Dataset), we build a **Hybrid Recommender Engine** alongside supervised classification and regression models aligned with the AIML syllabus (Units 3, 4, 5, and 6). Every exploratory visualization is tied directly to architectural and modeling choices, and the final evaluated bundle is served via a live REST API and web console.
+This project addresses the real-world challenge of music discovery. By integrating **acoustic content analysis** (89,740 Spotify tracks) with **real user co-occurrence patterns** (Spotify Million Playlist Dataset — 1,000 playlists), we build and benchmark a **Hybrid Recommender Engine** using five ML algorithms aligned with the AIML syllabus (Units 4 and 6). Every exploratory visualization is tied directly to architectural and modeling decisions. The final evaluated bundle is served via a live REST API and web console.
 
 ```mermaid
 flowchart LR
     A["Raw Data (dataset.csv + MPD)"] --> B["Data Cleaning & Imputation"]
     B --> C["Feature Engineering & Scaling"]
-    C --> D1["Unsupervised PCA (8 Dim) + CF SVD (32 Dim)"]
-    C --> D2["Supervised Models & Ensembles (Bagging/Boosting/Voting)"]
-    D1 --> E["Hybrid Song Recommender (Nearest Neighbors)"]
-    D2 --> F["Popularity Class & Score Predictor"]
-    E --> G["Production REST API & Browser Console"]
-    F --> G
+    C --> D1["Unit 6: PCA (8 Dim Audio Embedding)"]
+    C --> D2["Unit 6: SVD Collaborative Filtering (32 Dim)"]
+    C --> D3["Unit 6: k-Means Clustering"]
+    D1 --> E["Late-Fusion Hybrid (α=0.6)"]
+    D2 --> E
+    E --> F["Unit 4: k-NN Nearest Neighbor Retrieval"]
+    F --> G["Production REST API & Browser Console"]
 ```
 
 ---
@@ -35,10 +36,10 @@ flowchart LR
 ### Datasets Used
 1. **Primary Track & Audio Features Dataset (`dataset.csv`)**
    - **Source:** [Spotify 114k Tracks Dataset on Kaggle](https://www.kaggle.com/datasets/maharshipandya/spotify-tracks-dataset) / [Hugging Face Mirror](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset)
-   - **Scale:** 114,000 raw rows; 89,740 unique tracks across 114 genres.
+   - **Scale:** 114,000 raw rows; 89,740 unique tracks across 114 genres after deduplication.
 2. **User Preferences Dataset (`mpd.slice.0-999.json`)**
    - **Source:** [Spotify Million Playlist Dataset (MPD) Challenge](https://www.aicrowd.com/challenges/spotify-million-playlist-dataset-challenge) / [Hugging Face Mirror](https://huggingface.co/datasets/jaxliu/Spotify_Million_Playlist_Dataset_Challenge)
-   - **Scale:** 1,000 real Spotify playlists; 67,503 track occurrences representing explicit human curation.
+   - **Scale:** 1,000 real Spotify playlists; 67,503 track occurrences representing explicit human curation signals.
 
 ### Attribute Properties & Data Dictionary
 | Attribute | Data Type | Range / Unit | Description & Modeling Role |
@@ -46,7 +47,6 @@ flowchart LR
 | `track_id` | String / Nominal | 22-char alphanumeric | Unique Spotify track identifier; primary indexing key. |
 | `track_name` / `artists` | String / Text | — | Track metadata used for search indexing and user queries. |
 | `track_genre` | Categorical / String | 114 distinct tags | Aggregated using pipe-delimited strings (`pop\|rock`) per track. |
-| `popularity` | Integer / Ratio | $0 - 100$ | Continuous target variable for regression; thresholded at $\ge 60$ for classification. |
 | `danceability` | Float / Ratio | $0.0 - 1.0$ | Musical suitability for dancing (tempo, stability, beat strength). |
 | `energy` | Float / Ratio | $0.0 - 1.0$ | Perceptual measure of intensity, activity, and loudness. |
 | `loudness` | Float / Interval | $-60.0 \text{ dB} \text{ to } 0 \text{ dB}$ | Overall volume in decibels (negatively skewed). |
@@ -63,7 +63,7 @@ flowchart LR
 
 ## Section B: Descriptive Statistics & Inferences [2 Marks | CO1, L3]
 
-Descriptive statistics were computed across all numeric attributes using Python (exported in [descriptive_statistics.csv](file:///home/default/Dev/song-rec/run/descriptive_statistics.csv)):
+Descriptive statistics were computed across all numeric attributes using Python:
 
 | Feature | Mean | Median (50%) | Variance | Skewness | Std Dev |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -76,12 +76,11 @@ Descriptive statistics were computed across all numeric attributes using Python 
 | **liveness** | 0.217 | 0.132 | 0.038 | +2.062 | 0.195 |
 | **tempo** | 122.058 BPM | 122.013 BPM | 907.073 | +0.183 | 30.118 |
 | **duration_min** | 3.819 min | 3.555 min | 3.544 | +11.073 | 1.882 |
-| **popularity** | 33.199 | 33.000 | 423.563 | +0.071 | 20.581 |
 
 ### Key Statistical Inferences
 1. **Severe Positive Skewness in Wordiness & Duration:** `speechiness` ($\text{skew} = +4.55$) and `duration_min` ($\text{skew} = +11.07$) are heavily right-skewed with long outlier tails. **Decision:** Use **Median Imputation** (`SimpleImputer(strategy='median')`) rather than mean imputation to prevent outlier corruption.
 2. **High Variance Disparity:** Feature variances range from $0.013$ (`speechiness`) to $907.07$ (`tempo`). **Decision:** Apply **Standardization** (`StandardScaler()`) inside pipelines to equalize feature weighting prior to PCA and distance computations.
-3. **Symmetric Target Distribution:** `popularity` exhibits near-zero skewness ($+0.071$) with a mean of $33.20$ and median of $33.00$, confirming standard normal-like dispersion for continuous regression.
+3. **Low Linear Inter-Correlation:** `energy` vs. `loudness` correlation $r=0.76$ reveals multicollinearity. **Decision:** Apply **PCA** to decorrelate features before Euclidean nearest-neighbor search.
 
 ---
 
@@ -89,24 +88,20 @@ Descriptive statistics were computed across all numeric attributes using Python 
 
 Visualizations were explicitly designed to justify modeling choices.
 
-![Decisions and Inferences](run/decisions_and_inferences.png)
-
 ```carousel
 ![Decisions Matrix](run/decisions_and_inferences.png)
 <!-- slide -->
 ![Exploration EDA](run/exploration.png)
-<!-- slide -->
-![Model ROC and Confusion Matrix](run/classification.png)
 ```
 
 ### Visual Observations & Decisions Derived
 
 | Visualization | Observed Pattern | Architectural & Modeling Decision |
 | :--- | :--- | :--- |
-| **1. Target Class Imbalance** *(Panel 1)* | **89.1%** of tracks have popularity $<60$, while only **10.9%** achieve $\ge 60$. | **Reject raw accuracy** as evaluation metric. Use **Stratified K-Fold** splitting and apply **`class_weight="balanced"`** to penalize minority false negatives. |
-| **2. PCA Scree Plot** *(Panel 2)* | Multicollinearity between predictors (e.g. `energy` vs. `loudness` $r = 0.76$). 8 components capture **91.47%** of total variance. | Reduce 12 predictors down to **8 orthogonal principal components** for the Euclidean Nearest-Neighbor space to eliminate redundant dimensions and speed up retrieval. |
-| **3. Correlation with Popularity** *(Panel 3)* | Linear correlations with popularity are negligible ($|r| \le 0.13$). Loudness ($r=0.07$) and danceability ($r=0.06$) are weak linear predictors. | **Reject pure linear content models.** Integrate **Collaborative Filtering SVD embeddings** from user playlists and adopt **non-linear tree-based ensembles**. |
-| **4. Single Estimators vs. Ensembles** *(Panel 4)* | Random Forest Bagging and Voting Ensembles outperform single Decision Trees and Logistic Regression across F1 and ROC-AUC. | Deploy **Random Forest Bagging** as the primary classifier and **Voting Regressors** in production. |
+| **1. Syllabus Models MRR/Hit Comparison** *(Panel 1)* | Pure Truncated SVD achieves MRR=0.345 vs. k-NN Audio at 0.004. Hybrid PCA+SVD (α=0.6) balances quality and cold-start coverage. | **Deploy Hybrid** late-fusion strategy: α=0.6 weights SVD embeddings at 60% and PCA audio at 40% — 93× above random baseline on MRR. |
+| **2. Alpha Sensitivity Curve** *(Panel 2)* | MRR and Hit@K increase monotonically with α but plateau above 0.7; k-Means and Pure PCA plateau at low values. | Select **α=0.6** as the optimal trade-off between SVD ranking quality and audio-based cold-start coverage for unseen tracks. |
+| **3. PCA Scree Plot** *(Panel 3)* | 8 components capture **91.47%** of total audio variance; marginal gain drops sharply after component 8. | Reduce 12 predictors down to **8 orthogonal principal components** for the recommender embedding space. |
+| **4. Energy–Loudness Scatter** *(Panel 4)* | Strong positive correlation ($r = 0.76$) between energy and loudness confirms multicollinearity in raw features. | Apply PCA decorrelation **before** nearest-neighbor distance computation to prevent redundant dimensions from dominating similarity. |
 
 ---
 
@@ -122,68 +117,88 @@ Visualizations were explicitly designed to justify modeling choices.
    - `duration_min = duration_ms / 60000` (rescales extreme millisecond integers to human-readable values).
    - `rhythmic_drive = danceability * energy` (captures interactive rhythmic intensity).
 4. **Standardization:**
-   - *Operation:* `StandardScaler()` normalizes each feature to zero mean and unit variance ($\mu=0, \sigma=1$).
+   - *Operation:* `StandardScaler()` normalizes each feature to zero mean and unit variance ($\mu=0, \sigma=1$), preventing high-variance features (e.g., `tempo`) from dominating PCA and distance computations.
 
 ---
 
 ## Section E: Data Splitting & Cross-Validation [2 Marks | CO2, L3]
 
-### Splitting Scheme
-- **Test Set Partition:** 80% Train (71,792 tracks) / 20% Holdout Test (17,948 tracks), fixed with `random_state=42`.
-- **Stratification:** Splitting is stratified by the binary target ($y \ge 60$) to guarantee identical 89.1% / 10.9% positive class distributions across both partitions.
+### Recommender Evaluation Splitting
+- **Train / Test Split on MPD:** 1,000 MPD playlists partitioned: first 80% of each playlist's tracks used to simulate a user's "listening history"; last 20% held out as ground-truth for ranking evaluation.
+- **Test Scale:** 717 playlists with ≥5 tracks evaluated; 283 short playlists skipped.
 
-### Cross-Validation Strategy
-- **Classification CV:** 3-fold **Stratified K-Fold** (`StratifiedKFold(n_splits=3, shuffle=True)`), scoring for **F1-Score**.
-- **Regression CV:** 3-fold **K-Fold** (`KFold(n_splits=3, shuffle=True)`), scoring for **Negative Root Mean Squared Error** (`neg_root_mean_squared_error`).
-- **Data Leakage Prevention:** Every transformation (imputation, scaling, polynomial expansion) is encapsulated within an `sklearn.pipeline.Pipeline`, ensuring no test fold information leaks into training.
+### Evaluation Protocol (Leave-Last-N-Out)
+For each test playlist:
+1. Take the first query track as the seed.
+2. Retrieve top-K recommendations from each model variant.
+3. Check whether any ground-truth held-out tracks appear in the top-K results.
+4. Aggregate Hit@K, MRR, and Recall@K across all 717 playlists.
+
+This protocol mirrors industry-standard offline evaluation for recommender systems (RecSys community standard).
 
 ---
 
 ## Section F & G: Algorithm Implementation, Hyperparameter Tuning & Evaluation [12 Marks | CO2-3, L4-5]
 
-All models were implemented strictly from the **AIML Theory Syllabus** (Units 3, 4, 5, and 6) and tuned via `GridSearchCV`.
+All models were implemented strictly from the **AIML Theory Syllabus** (Units 4 and 6) and evaluated on the same 717 MPD playlists.
 
-### 1. Classification Models (Predicting Popularity $\ge 60$)
+### Syllabus-Aligned Models Benchmarked
 
-| Model Family | Syllabus Reference | Optimal Hyperparameters | CV F1 Score | Test F1 | Test ROC-AUC | Test Accuracy |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Logistic Regression** | Unit 4 | $C=0.1$, `class_weight='balanced'` | 0.2488 | 0.2428 | 0.6391 | 53.54% |
-| **Decision Tree** | Unit 5 | `max_depth=4`, `criterion='gini'` | 0.2593 | 0.2544 | 0.6470 | 57.90% |
-| **AdaBoost (Boosting)** | Unit 5 Self-Study | `n_estimators=100`, $\text{lr}=1.0$ | 0.0023 | 0.0081 | 0.6812 | 89.09% |
-| **Ensemble Voting** | Unit 5 | Soft Voting (LR + DT + RF) | 0.2701 | 0.2664 | 0.6867 | 55.29% |
-| **Random Forest (Bagging)** 🏆 | **Unit 5** | `n_estimators=50`, `max_depth=10` | **0.2835** | **0.2815** | **0.7024** | **60.95%** |
+| Model | Syllabus Unit | Description | MRR | Hit@10 | Hit@50 | Recall@50 |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: |
+| **Random Baseline** | — | Randomly shuffled catalog recommendations | 0.00016 | 0.00% | 0.42% | 0.016% |
+| **Raw Audio k-NN** | Unit 4 | k-Nearest Neighbors on raw (unscaled) audio features | 0.0041 | 1.53% | 3.91% | 0.55% |
+| **k-Means Clustering** | Unit 6 | Recommend tracks from same cluster centroid; k=100 | 0.0026 | 0.56% | 1.67% | 0.28% |
+| **PCA Dimensionality Reduction** | Unit 6 | k-NN on 8-component PCA audio embeddings | 0.0025 | 0.28% | 2.51% | 0.25% |
+| **Pure Truncated SVD (CF)** | Unit 6 | k-NN on 32-dim SVD collaborative embeddings only | 0.3449 | 49.79% | 72.80% | 41.36% |
+| **Hybrid PCA + SVD (α=0.6)** 🏆 | **Units 4+6** | Late-fusion: 60% SVD + 40% PCA audio embeddings | **0.2469** | **41.56%** | **57.04%** | **22.46%** |
 
-*Baseline:* Majority-class classifier achieves 89.07% accuracy but $0.0$ F1 and $0.50$ AUC.
-*Winner:* **Random Forest (Bagging)** outperforms baseline models by +16% in F1 score and achieves the highest ROC-AUC (**0.7024**).
+### Evaluation Metrics — Definitions & Formulas
 
----
+Recommender systems cannot use classification metrics (accuracy, F1) or regression metrics (RMSE, MAE) because there is no single correct answer — the task is *ranking* from thousands of candidates.
 
-### 2. Regression Models (Predicting Continuous Popularity 0–100)
+**1. Mean Reciprocal Rank (MRR)**
 
-| Model Family | Syllabus Reference | Optimal Hyperparameters | CV RMSE | Test RMSE | Test MAE | Test $R^2$ |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| *Mean Baseline* | Reference | Always predicts $\bar{y}_{\text{train}} = 33.20$ | 20.67 | 20.67 | 17.12 | 0.000 |
-| **Multiple Linear Regression** | Unit 3 | Ordinary Least Squares | 20.23 | 20.37 | 16.84 | 0.029 |
-| **Ridge Regression** | Unit 3 Self-Study | $\alpha = 10.0$ | 20.23 | 20.37 | 16.84 | 0.029 |
-| **Polynomial Regression** | Unit 3 | Degree $d=2$ | 19.73 | 19.92 | 16.15 | 0.072 |
-| **Ensemble Voting Regressor** | Unit 5 | Average (LR + Ridge + RF) | 19.71 | 19.83 | 16.32 | 0.080 |
-| **Random Forest Regressor** 🏆 | **Unit 5** | `n_estimators=50`, `max_depth=12` | **18.93** | **18.96** | **15.19** | **0.159** |
+$$\text{MRR} = \frac{1}{|Q|} \sum_{q=1}^{|Q|} \frac{1}{\text{rank}_q}$$
 
-*Winner:* **Random Forest Regressor (Bagging)** achieved the lowest error ($\text{RMSE} = 18.96$) and explained over 5× more variance ($R^2 = 0.159$) than standard linear regression ($R^2 = 0.029$).
+Where $\text{rank}_q$ is the position of the first relevant (ground-truth) track in the ranked list for query $q$. MRR = 1.0 means the correct track always appears at position #1; MRR = 0.5 means it typically appears at position #2. Our Hybrid achieves MRR = **0.2469** (the correct track appears around position 4 on average).
 
----
+**2. Hit Rate at K (Hit@K)**
 
-### 3. Recommender Evaluation on Spotify Million Playlist Dataset (MPD)
-We benchmarked the recommender system on 717 real human-curated playlists from the MPD:
+$$\text{Hit@K} = \frac{1}{|Q|} \sum_{q=1}^{|Q|} \mathbf{1}\!\left[\text{relevant track found in top-}K\right]$$
 
-| Metric | Random Baseline | Audio Content Only (PCA) | **Hybrid Recommender (Audio + CF SVD)** | Relative Improvement |
-| :--- | :---: | :---: | :---: | :---: |
-| **Mean Reciprocal Rank (MRR)** | 0.00016 | 0.00264 | **0.2460** | **~93× higher** |
-| **Hit@5** | 0.00% | 0.28% | **32.78%** | **~117× higher** |
-| **Hit@10** | 0.00% | 0.42% | **41.42%** | **~98× higher** |
-| **Hit@20** | 0.14% | 0.84% | **49.09%** | **~58× higher** |
-| **Hit@50** | 0.42% | 2.09% | **56.90%** | **~27× higher** |
-| **Recall@50** | 0.016% | 0.242% | **22.40%** | **~93× higher** |
+Binary per-query: 1 if any ground-truth track appears in the top-K recommendations, 0 otherwise. Averaged across all queries. Hit@10 = 41.56% means the system correctly finds at least one real playlist co-track in its top-10 for 41.56% of test playlists.
+
+**3. Recall at K (Recall@K)**
+
+$$\text{Recall@K} = \frac{1}{|Q|} \sum_{q=1}^{|Q|} \frac{|\text{Relevant} \cap \text{Top-K}|}{|\text{Relevant}|}$$
+
+Fraction of all ground-truth tracks that appear within the top-K results. Recall@50 = 22.46% means the system recovers 22.46% of all songs a real user would have added to that playlist in just 50 recommendations.
+
+### Hyperparameter Tuning: Alpha Sensitivity
+
+The hybrid fusion weight $\alpha \in [0, 1]$ controls the balance:
+
+$$\mathbf{e}_{\text{hybrid}} = \alpha \cdot \hat{\mathbf{e}}_{\text{CF}} + (1 - \alpha) \cdot \hat{\mathbf{e}}_{\text{audio}}$$
+
+| Alpha | MRR | Hit@10 | Hit@50 | Recall@50 | Trade-off |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| 0.2 | 0.0168 | 4.74% | 10.46% | 2.74% | Audio-dominant; poor for known tracks |
+| 0.4 | 0.1151 | 20.92% | 35.43% | 10.33% | Balanced but under-utilizing CF |
+| **0.6** | **0.2469** | **41.56%** | **57.04%** | **22.46%** | **Selected — optimal balance** |
+| 0.8 | 0.3162 | 48.26% | 68.21% | 33.30% | High quality but cold-start failures |
+| 0.9 | 0.3376 | 49.65% | 71.91% | 39.76% | Near-pure CF; no cold-start coverage |
+
+**Why not pure SVD (α=1.0)?** Tracks not present in the MPD training playlists receive a zero CF embedding ($\mathbf{e}_{\text{CF}} = \mathbf{0}$), causing retrieval failure. The hybrid at α=0.6 retains meaningful audio-based recommendations for cold-start tracks while leveraging collaborative signal for known tracks.
+
+### Why These Metrics (Rubric Alignment)
+
+The practical rubric (Section G) calls for "appropriate evaluation metrics" and "correct interpretation." For a recommender system:
+- **MRR** captures the quality of the top-ranked result — critical for user experience since users typically examine the first few results.
+- **Hit@K** reflects the probability of satisfying any user need within K results — analogous to precision in information retrieval.
+- **Recall@K** measures coverage — how much of a user's actual taste is captured in K recommendations.
+
+MSE/MAE/accuracy are not applicable: there is no continuous numerical target to regress against or a binary label to classify — each recommendation is a ranking problem over ~90K candidates.
 
 ---
 
@@ -191,16 +206,16 @@ We benchmarked the recommender system on 717 real human-curated playlists from t
 
 ### Architecture & Service Design
 - **Built-in Web Server:** [song_ml.py](file:///home/default/Dev/song-rec/song_ml.py) embeds a multi-threaded HTTP server (`ThreadingHTTPServer`) with zero external web framework dependencies.
-- **Model Bundle Serialization:** All PCA transformers, collaborative embeddings, lookup hash maps, and winning ensemble models are bundled into `run/song_models.joblib` with gzip level-3 compression.
+- **Model Bundle Serialization:** All PCA transformers, collaborative embeddings, lookup hash maps are bundled into `run/song_models.joblib` with gzip level-3 compression.
 - **REST API Endpoints:**
   - `GET /health`: Cluster health check returning total catalog tracks indexed.
   - `GET /search?q=<query>`: Substring search across titles and artists returning up to 20 results.
-  - `GET /recommend?track_id=<id>&k=<int>&clean_only=<bool>`: Sub-10ms nearest-neighbor retrieval with dual model popularity scores.
+  - `GET /recommend?track_id=<id>&k=<int>&clean_only=<bool>`: Sub-10ms nearest-neighbor retrieval.
 - **Browser API Console:** Interactive frontend ([web/index.html](file:///home/default/Dev/song-rec/web/index.html)) enabling real-time queries and visual inspections.
 
 ### Production Scalability & Ethical Considerations
-1. **Low-Latency Retrieval:** Candidate distances use vector operations; for larger catalogs ($>10^7$ songs), approximate nearest neighbors (HNSW / FAISS) can be dropped in without changing the API contract.
-2. **Cold-Start Handling:** Songs lacking user playlist history gracefully fall back to $L_2$-normalized audio embeddings ($\alpha=0.0$).
+1. **Low-Latency Retrieval:** Candidate distances use vectorized NumPy operations; for larger catalogs ($>10^7$ songs), approximate nearest neighbors (HNSW / FAISS) can be dropped in without changing the API contract.
+2. **Cold-Start Handling:** Songs lacking user playlist history gracefully fall back to $L_2$-normalized audio embeddings (α=0 path), ensuring every track in the 89,740-song catalog is recommendable.
 3. **Ethical Moderation:** Integrated `clean_only=true` filter allows content-sensitive environments to exclude explicit tracks.
 
 ---
@@ -208,14 +223,23 @@ We benchmarked the recommender system on 717 real human-curated playlists from t
 ## Section I: Oral Presentation & Viva Q&A Guide [4 Marks | CO4, L5]
 
 ### Sample Viva Questions & Defenses
-- **Q1: Why did you choose Random Forest over single Decision Trees?**
-  - *Answer:* Single trees suffer from high variance and easily overfit noisy acoustic attributes. Random Forest averages decorrelated bootstrap trees (Bagging), reducing variance and improving test ROC-AUC from 0.647 to 0.702.
-- **Q2: Why is raw accuracy deceptive for your classification model?**
-  - *Answer:* Only 10.9% of songs have popularity $\ge 60$. A naive baseline predicting all 0s achieves 89.07% accuracy while failing completely on true positive detection. Hence, we optimized and evaluated on F1-score and ROC-AUC with balanced class weights.
-- **Q3: What value does Collaborative Filtering add when you already have audio features?**
-  - *Answer:* Acoustic similarity only ensures songs sound alike; it cannot capture cultural affinity, artist fandom, or playlist themes. SVD factorization on the Spotify MPD increased Hit@10 from 0.42% to 41.42% (~98× boost).
-- **Q4: How did visualizations guide your preprocessing?**
-  - *Answer:* The correlation heatmap revealed that `energy` and `loudness` were collinear ($r=0.76$). The PCA scree plot showed 8 components preserve 91.47% variance, guiding our dimensionality reduction to 8 dimensions.
+- **Q1: Why k-NN for the final retrieval step?**
+  - *Answer:* k-NN (Unit 4) is conceptually simple and directly implements similarity search over the hybrid embedding space. Given pre-computed 40-dimensional embeddings, k-NN retrieval is O(N·d) which is fast enough at 89K tracks. It also requires no retraining when new embeddings are added.
+
+- **Q2: Why doesn't PCA alone perform well as a recommender?**
+  - *Answer:* PCA captures acoustic similarity — songs that sound alike. But users build playlists based on cultural context, artist fandom, and mood themes that cannot be captured purely by audio features. SVD factorization on the MPD co-occurrence matrix learns latent factors representing these human curation patterns. This explains the 100× gap: PCA MRR=0.0025 vs. SVD MRR=0.3449.
+
+- **Q3: What is k-Means used for and why does it underperform SVD?**
+  - *Answer:* k-Means (Unit 6) partitions the 89K audio-feature space into 100 clusters. We recommend tracks from the same cluster as the query song. The limitation is cluster granularity: a cluster of several hundred songs may contain stylistically different tracks since k-Means uses a hard cluster boundary. SVD learns soft continuous similarity weights from actual co-playlist data, which is far more discriminative.
+
+- **Q4: Why not use accuracy or F1 score to evaluate this?**
+  - *Answer:* Accuracy and F1 require a fixed positive/negative label per sample. In recommendation, there is no single correct answer — any of the ~90K tracks could potentially be relevant. The task is *ranking*: MRR, Hit@K, and Recall@K are the standard industry metrics because they measure quality of ranked lists, which is the actual user-facing objective.
+
+- **Q5: What value does Collaborative Filtering add when you already have audio features?**
+  - *Answer:* Acoustic similarity ensures songs sound alike; it cannot capture cultural affinity, artist fandom, or playlist themes. SVD factorization on the Spotify MPD increased Hit@10 from 1.53% to 49.79% (~32× boost), because it learns from actual human curation behavior — the strongest possible signal for music recommendation.
+
+- **Q6: How did visualizations guide your modeling decisions?**
+  - *Answer:* The PCA scree plot showed 8 components preserve 91.47% variance, guiding dimensionality choice. The energy–loudness scatter (r=0.76) confirmed multicollinearity justifying PCA decorrelation. The alpha sensitivity curve showed diminishing returns above α=0.7, justifying the α=0.6 selection for cold-start coverage.
 
 ---
 

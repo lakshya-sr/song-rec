@@ -76,8 +76,6 @@ function trackRow(row, route) {
   } else {
     info.append(element("p",
       "Distance " + row.audio_distance.toFixed(3) +
-      " · Predicted popularity " + row.predicted_popularity.toFixed(1) +
-      " · Probability ≥60: " + (row.probability_popularity_ge_60 * 100).toFixed(1) + "%" +
       (row.explicit ? " · Explicit" : ""), "meta"));
   }
   return article;

@@ -1,4 +1,4 @@
-"""Train, evaluate, and serve a content-based song recommender."""
+"""Train, evaluate, and serve a hybrid song recommender system."""
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,27 +14,12 @@ import pandas as pd
 from scipy.sparse import csr_matrix
 from scipy.sparse.linalg import svds
 from sklearn.decomposition import PCA
-from sklearn.ensemble import (
-    AdaBoostClassifier,
-    RandomForestClassifier,
-    RandomForestRegressor,
-    VotingClassifier,
-    VotingRegressor,
-)
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
-from sklearn.metrics import (
-    ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score, f1_score,
-    mean_absolute_error, mean_squared_error, precision_score, r2_score,
-    recall_score, roc_auc_score,
-)
-from sklearn.model_selection import GridSearchCV, KFold, StratifiedKFold, train_test_split
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import PolynomialFeatures, StandardScaler
-from sklearn.tree import DecisionTreeClassifier
+from sklearn.preprocessing import StandardScaler
 
 SEED = 42
-THRESHOLD = 60
 AUDIO = [
     "danceability", "energy", "loudness", "speechiness", "acousticness",
     "instrumentalness", "liveness", "valence", "tempo", "mode",
@@ -45,15 +30,15 @@ IDENTITY = ["track_id", "track_name", "artists", "track_genre"]
 def load_catalog(path):
     """Read the CSV or its original ZIP and retain one row per track ID."""
     raw = pd.read_csv(path)
-    data = raw.dropna(subset=IDENTITY + ["popularity"]).copy()
+    data = raw.dropna(subset=IDENTITY).copy()
     # Preserve every available genre tag for each ID before deduplication.
     genres = data.groupby("track_id")["track_genre"].agg(lambda g: "|".join(sorted(set(g))))
     data = data.drop_duplicates("track_id").reset_index(drop=True)
     data["track_genre"] = data["track_id"].map(genres)
     audit = {
         "raw_rows": len(raw), "tracks": len(data),
-        "missing_required_rows": len(raw) - int(raw[IDENTITY + ["popularity"]].notna().all(axis=1).sum()),
-        "repeated_id_rows": int(raw[raw[IDENTITY + ["popularity"]].notna().all(axis=1)].duplicated("track_id").sum()),
+        "missing_required_rows": len(raw) - int(raw[IDENTITY].notna().all(axis=1).sum()),
+        "repeated_id_rows": int(raw[raw[IDENTITY].notna().all(axis=1)].duplicated("track_id").sum()),
         "genre_count": int(raw.track_genre.nunique()),
         "missing_by_column": raw.isna().sum().to_dict(),
     }
@@ -69,168 +54,64 @@ def features(data):
 
 
 def explore(data, x, out):
-    """Export descriptive statistics and four complementary EDA charts."""
-    numeric = x.assign(popularity=data.popularity)
-    summary = numeric.describe().T
-    summary["median"] = numeric.median()
-    summary["variance"] = numeric.var()
-    summary["skew"] = numeric.skew()
+    """Export descriptive statistics and exploratory data analysis charts."""
+    summary = x.describe().T
+    summary["median"] = x.median()
+    summary["variance"] = x.var()
+    summary["skew"] = x.skew()
     summary.to_csv(out / "descriptive_statistics.csv")
-    numeric.corr().to_csv(out / "correlations.csv")
-    fig, ax = plt.subplots(2, 2, figsize=(11, 8), layout="constrained")
-    ax[0, 0].hist(data.popularity, bins=25, color="#235789")
-    ax[0, 0].axvline(THRESHOLD, color="#a43136", linestyle="--")
-    ax[0, 0].set(title="Popularity distribution", xlabel="Popularity", ylabel="Tracks")
-    groups = [x.loc[data.popularity < THRESHOLD, "danceability"].dropna(),
-              x.loc[data.popularity >= THRESHOLD, "danceability"].dropna()]
-    ax[0, 1].boxplot(groups, showfliers=False)
-    ax[0, 1].set_xticks([1, 2], ["Below 60", "60 or above"])
-    ax[0, 1].set(title="Danceability by popularity class", ylabel="Danceability")
+    x.corr().to_csv(out / "correlations.csv")
+
+    fig, ax = plt.subplots(2, 2, figsize=(12, 9), layout="constrained")
+    ax[0, 0].hist(x["danceability"], bins=25, alpha=0.7, label="Danceability", color="#235789")
+    ax[0, 0].hist(x["energy"], bins=25, alpha=0.7, label="Energy", color="#e7298a")
+    ax[0, 0].set(title="Audio Feature Distributions", xlabel="Value (0.0 to 1.0)", ylabel="Tracks")
+    ax[0, 0].legend()
+
+    pca_pipe = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), PCA())
+    pca_pipe.fit(x)
+    cumsum = np.cumsum(pca_pipe[-1].explained_variance_ratio_) * 100
+    ax[0, 1].plot(range(1, len(cumsum) + 1), cumsum, marker="o", color="#1b9e77", linewidth=2, label="Cumulative Variance")
+    ax[0, 1].axhline(90, color="#e7298a", linestyle="--", label="90% Information Threshold")
+    ax[0, 1].axvline(8, color="#7570b3", linestyle=":", label="Cutoff (k=8)")
+    ax[0, 1].set_title("PCA Scree Plot (Explained Variance)")
+    ax[0, 1].set_xlabel("Principal Component Index")
+    ax[0, 1].set_ylabel("Cumulative Variance (%)")
+    ax[0, 1].legend(loc="lower right")
+
     sample = x.sample(min(len(x), 3500), random_state=SEED)
-    ax[1, 0].scatter(sample.energy, sample.loudness, alpha=.22, s=8)
-    ax[1, 0].set(title="Energy and loudness", xlabel="Energy", ylabel="Loudness (dB)")
-    cols = ["energy", "loudness", "acousticness", "valence", "danceability", "popularity"]
-    im = ax[1, 1].imshow(numeric[cols].corr(), cmap="RdBu_r", vmin=-1, vmax=1)
+    ax[1, 0].scatter(sample.energy, sample.loudness, alpha=.22, s=8, color="#2b5c8f")
+    ax[1, 0].set(title="Energy and Loudness (r = 0.76)", xlabel="Energy", ylabel="Loudness (dB)")
+
+    cols = ["danceability", "energy", "loudness", "speechiness", "acousticness", "valence", "duration_min"]
+    im = ax[1, 1].imshow(x[cols].corr(), cmap="RdBu_r", vmin=-1, vmax=1)
     ax[1, 1].set_xticks(range(len(cols)), cols, rotation=35, ha="right")
     ax[1, 1].set_yticks(range(len(cols)), cols)
-    ax[1, 1].set_title("Pearson correlations")
+    ax[1, 1].set_title("Predictor Correlation Heatmap")
     fig.colorbar(im, ax=ax[1, 1], shrink=.75)
+
     fig.savefig(out / "exploration.png", dpi=150)
     plt.close(fig)
 
 
 def pipeline(model, *steps):
-    # Each cross-validation fold learns its own imputation and scaling parameters.
     return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), *steps, model)
 
 
-def fit_models(x, y, train, test, out):
-    """Tune on training folds and evaluate every syllabus model family and ensemble on untouched tracks."""
-    target = (y >= THRESHOLD).astype(int)
-    
-    # Syllabus Unit 4, Unit 5 Models & Ensembles (Bagging, Boosting, Voting)
-    base_lr = LogisticRegression(C=0.1, class_weight="balanced", max_iter=500)
-    base_dt = DecisionTreeClassifier(max_depth=6, class_weight="balanced", random_state=SEED)
-    base_rf = RandomForestClassifier(n_estimators=50, max_depth=8, class_weight="balanced", random_state=SEED, n_jobs=-1)
-
-    classifiers = {
-        "Logistic regression": (
-            pipeline(LogisticRegression(max_iter=500)),
-            {"logisticregression__C": [.1, 1, 10],
-             "logisticregression__class_weight": [None, "balanced"]},
-        ),
-        "Decision tree": (
-            pipeline(DecisionTreeClassifier(random_state=SEED, min_samples_leaf=25)),
-            {"decisiontreeclassifier__max_depth": [4, 8, 12],
-             "decisiontreeclassifier__criterion": ["gini", "entropy"],
-             "decisiontreeclassifier__class_weight": [None, "balanced"]},
-        ),
-        "Random Forest (Bagging)": (
-            pipeline(RandomForestClassifier(random_state=SEED, n_jobs=-1, class_weight="balanced")),
-            {"randomforestclassifier__n_estimators": [50, 100],
-             "randomforestclassifier__max_depth": [6, 10]},
-        ),
-        "AdaBoost (Boosting)": (
-            pipeline(AdaBoostClassifier(random_state=SEED)),
-            {"adaboostclassifier__n_estimators": [50, 100],
-             "adaboostclassifier__learning_rate": [0.5, 1.0]},
-        ),
-        "Ensemble Voting Classifier": (
-            pipeline(VotingClassifier(
-                estimators=[("lr", base_lr), ("dt", base_dt), ("rf", base_rf)],
-                voting="soft"
-            )),
-            {},
-        ),
-    }
-
-    # Syllabus Unit 3 & Unit 5 Regressors & Ensembles
-    base_reg_rf = RandomForestRegressor(n_estimators=50, max_depth=10, random_state=SEED, n_jobs=-1)
-    regressors = {
-        "Multiple linear regression": (pipeline(LinearRegression()), {}),
-        "Polynomial regression": (
-            pipeline(LinearRegression(), PolynomialFeatures(include_bias=False)),
-            {"polynomialfeatures__degree": [1, 2]},
-        ),
-        "Ridge regression": (
-            pipeline(Ridge()),
-            {"ridge__alpha": [0.1, 1.0, 10.0]},
-        ),
-        "Random Forest Regressor (Bagging)": (
-            pipeline(RandomForestRegressor(random_state=SEED, n_jobs=-1)),
-            {"randomforestregressor__n_estimators": [50],
-             "randomforestregressor__max_depth": [8, 12]},
-        ),
-        "Ensemble Voting Regressor": (
-            pipeline(VotingRegressor(
-                estimators=[("lr", LinearRegression()), ("ridge", Ridge(alpha=1.0)), ("rf", base_reg_rf)]
-            )),
-            {},
-        ),
-    }
-    results, winners = {}, {}
-    fig, ax = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
-    for task, models, labels, cv, score in [
-        ("classification", classifiers, target, StratifiedKFold(3, shuffle=True, random_state=SEED), "f1"),
-        ("regression", regressors, y, KFold(3, shuffle=True, random_state=SEED), "neg_root_mean_squared_error"),
-    ]:
-        best_cv = -np.inf
-        results[task] = {}
-        for name, (model, grid) in models.items():
-            search = GridSearchCV(model, grid, cv=cv, scoring=score)
-            search.fit(x.iloc[train], labels.iloc[train])
-            pred = search.predict(x.iloc[test])
-            actual = labels.iloc[test]
-            stats = {
-                "parameters": search.best_params_,
-                "cv_score": float(search.best_score_ if task == "classification" else -search.best_score_),
-                "cv_sd": float(search.cv_results_["std_test_score"][search.best_index_]),
-            }
-            if task == "classification":
-                prob = search.predict_proba(x.iloc[test])[:, 1]
-                stats.update(accuracy=accuracy_score(actual, pred),
-                             precision=precision_score(actual, pred, zero_division=0),
-                             recall=recall_score(actual, pred, zero_division=0),
-                             f1=f1_score(actual, pred, zero_division=0),
-                             auc=roc_auc_score(actual, prob))
-                RocCurveDisplay.from_predictions(actual, prob, name=name, ax=ax[1])
-            else:
-                mse = mean_squared_error(actual, pred)
-                stats.update(mse=mse, rmse=np.sqrt(mse), mae=mean_absolute_error(actual, pred),
-                             r2=r2_score(actual, pred))
-            results[task][name] = stats
-            pd.DataFrame(search.cv_results_).to_csv(out / (name.replace(" ", "_") + "_cv.csv"), index=False)
-            if search.best_score_ > best_cv:
-                best_cv = search.best_score_
-                winners[task] = name, search.best_estimator_
-    name, model = winners["classification"]
-    matrix = ConfusionMatrixDisplay.from_predictions(target.iloc[test], model.predict(x.iloc[test]), ax=ax[0])
-    matrix.ax_.set_title(name + " confusion matrix")
-    fig.savefig(out / "classification.png", dpi=150)
-    plt.close(fig)
-    for task in winners:
-        results[task + "_winner"] = winners[task][0]
-    results["majority_accuracy"] = float((target.iloc[test] == target.iloc[train].mode().iat[0]).mean())
-    results["mean_baseline_rmse"] = float(np.sqrt(mean_squared_error(
-        y.iloc[test], np.full(len(test), y.iloc[train].mean()))))
-    return results, winners
-
-
 def nearest(catalog, embedding, seed, k, clean_only):
-    """Rank by Euclidean proximity in the PCA feature space."""
+    """Rank by Euclidean proximity in the hybrid feature space."""
     distance = np.linalg.norm(embedding - embedding[seed], axis=1)
     valid = np.arange(len(catalog)) != seed
     if clean_only:
         valid &= catalog.explicit.eq(False).to_numpy()
     eligible = np.flatnonzero(valid)
-    # Use track ID as a deterministic secondary key for distance ties.
     order = np.lexsort((catalog.track_id.to_numpy()[eligible], distance[eligible]))
     picks = eligible[order[:k]]
     return picks, distance[picks]
 
 
 def recommend(bundle, track_id, k=10, clean_only=False):
-    """Return catalog neighbors and their two independent popularity estimates."""
+    """Return catalog neighbors ranked by hybrid acoustic and collaborative similarity."""
     catalog = bundle["catalog"]
     if track_id not in bundle["lookup"]:
         raise ValueError("Unknown track_id. Use search to find a catalog track.")
@@ -243,14 +124,13 @@ def recommend(bundle, track_id, k=10, clean_only=False):
 
 
 def train_project(dataset, out, playlists_path=None):
-    """Create the model bundle and reproducible analysis outputs with optional user preferences."""
+    """Create the model bundle and reproducible recommendation analysis outputs."""
     out.mkdir(parents=True, exist_ok=True)
     data, audit = load_catalog(dataset)
-    x, y = features(data), data.popularity
+    x = features(data)
     explore(data, x, out)
-    train, test = train_test_split(np.arange(len(data)), test_size=.2,
-                                   stratify=y >= THRESHOLD, random_state=SEED)
-    results, winners = fit_models(x, y, train, test, out)
+
+    train, test = train_test_split(np.arange(len(data)), test_size=.2, random_state=SEED)
     space = pipeline(PCA(n_components=.90, svd_solver="full"))
     space.fit(x.iloc[train])
     audio_embedding = space.transform(x)
@@ -261,6 +141,7 @@ def train_project(dataset, out, playlists_path=None):
     cf_dim = 32
     cf_embedding = np.zeros((len(data), cf_dim), dtype=np.float32)
     has_cf = False
+    results = {}
     
     if playlists_path and Path(playlists_path).is_file():
         try:
@@ -314,7 +195,7 @@ def train_project(dataset, out, playlists_path=None):
     emb_norms[emb_norms == 0] = 1.0
     embedding = (embedding / emb_norms).astype(np.float32)
 
-    # Assess catalog proximity on unseen seeds and unseen candidates only.
+    # Assess catalog proximity on unseen seeds and candidates only
     holdout = data.iloc[test].reset_index(drop=True)
     tags = [set(s.split("|")) for s in holdout.track_genre]
     holdout_space = embedding[test]
@@ -325,23 +206,24 @@ def train_project(dataset, out, playlists_path=None):
         control = rng.choice(np.delete(np.arange(len(test)), seed), 10, replace=False)
         nearby.append(np.mean([bool(tags[seed] & tags[i]) for i in picks]))
         random_scores.append(np.mean([bool(tags[seed] & tags[i]) for i in control]))
+
     catalog = data[IDENTITY + ["explicit"]].copy()
-    catalog["probability_popularity_ge_60"] = winners["classification"][1].predict_proba(x)[:, 1].round(4)
-    catalog["predicted_popularity"] = winners["regression"][1].predict(x).clip(0, 100).round(2)
     bundle = {
         "catalog": catalog, "embedding": embedding,
         "lookup": lookup,
-        "projection": space, "models": winners,
+        "projection": space,
         "has_cf": has_cf,
     }
     joblib.dump(bundle, out / "song_models.joblib", compress=3)
-    results.update(audit=audit, train=len(train), test=len(test),
-                   positive_rate=float((y >= THRESHOLD).mean()),
-                   pca_components=int(space[-1].n_components_),
-                   pca_variance=float(space[-1].explained_variance_ratio_.sum()),
-                   genre_precision_at_10=float(np.mean(nearby)),
-                   random_genre_precision_at_10=float(np.mean(random_scores)),
-                   example=recommend(bundle, catalog.track_id.iat[0], 5))
+
+    results.update(
+        audit=audit, train=len(train), test=len(test),
+        pca_components=int(space[-1].n_components_),
+        pca_variance=float(space[-1].explained_variance_ratio_.sum()),
+        genre_precision_at_10=float(np.mean(nearby)),
+        random_genre_precision_at_10=float(np.mean(random_scores)),
+        example=recommend(bundle, catalog.track_id.iat[0], 5),
+    )
     (out / "results.json").write_text(json.dumps(results, indent=2))
     print(json.dumps(results, indent=2))
 
