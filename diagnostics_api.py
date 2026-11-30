@@ -58,6 +58,7 @@ def recommend_trace(bundle, track_id, k, clean_only, *, genre="any", language="a
         "name": "Rank and serialize recommendations",
         "elapsed_ms": elapsed_ms(start),
         "output": {
+            "ranker": "track_cooccurrence" if "track_neighbors" in bundle else "embedding",
             "catalog_size": len(catalog),
             "clean_only": clean_only,
             "genre": genre,

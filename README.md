@@ -18,7 +18,7 @@ Open <http://127.0.0.1:8000/>. Search by song or artist or choose a suggested tr
 
 ## Genre and language
 
-The discovery UI prefers the seed's catalog genres, then uses embedding distance within each preference group. For this Spotify catalog, Indian and film-pop tags form a preference group. Repeated matching genre tags on an artist's catalog tracks can supply context for a sparsely tagged seed. Choose a specific genre for a strict tag filter or **Any genre** for embedding-only ordering within the current language filter.
+The discovery UI prefers the seed's catalog genres. The default bundle uses embedding distance within each preference group, and a direct co-occurrence bundle uses a softer general genre preference in its ranking score. For this Spotify catalog, Indian and film-pop tags form a preference group. Repeated matching genre tags on an artist's catalog tracks can supply context for a sparsely tagged seed. Choose a specific genre for a strict tag filter or **Any genre** to use the ranker's similarity ordering across genres within the current language filter.
 
 To enable language filtering, supply a CSV with verified `track_id,language` pairs and two- or three-letter codes such as `hi` for Hindi or `en` for English. Leave unknown tracks out of the CSV. The API can read this file with an existing model bundle.
 
@@ -38,6 +38,8 @@ With labels loaded, **Match seed language** filters results to the seed's label 
 | `recommender.py` | Feature engineering, model training, and recommendation ranking |
 | `song_ml.py` | Command-line entry point for training, recommendations, and serving |
 | `evaluate_mpd.py` | Offline playlist evaluation |
+| `evaluate_rankers.py` | Five-fold ranking benchmark |
+| `playlist_neighbors.py` | Direct track co-occurrence scoring |
 | `visualize_pipeline.py` | Generates the pipeline dashboard and its chart PNGs |
 
 ## Model dashboard
@@ -70,3 +72,19 @@ python song_ml.py recommend 5SuOikwiRyPMVoIQDJUgSV --k 5
 Search returns at most 20 matches. Recommendation requests accept 1–50 results. The server binds to localhost. The original `python song_ml.py serve` entry point also works.
 
 The recommendation API and diagnostics trace accept `genre=auto|any|<catalog tag>` and `language=auto|any|<code>`. Both default to `auto`. An explicit language code only returns matching labeled tracks, so a request for an unavailable label returns an empty list. `GET /catalog-filters` lists the available tags and language codes.
+
+## Experimental track co-occurrence
+
+Compare rankers on five disjoint playlist folds, then train an opt-in bundle in a separate directory.
+
+```sh
+python3 evaluate_rankers.py
+python3 song_ml.py train dataset.csv --playlists mpd.slice.0-999.json --track-cooccurrence --out run/ranker-experiment/model
+python3 api.py --bundle run/ranker-experiment/model/song_models.joblib --port 3300
+```
+
+The experimental bundle adds direct playlist overlap to the embedding score. Automatic ranking softens the general genre preference and keeps the Indian and film-pop priority. Explicit genre and language filters still restrict the candidate pool. The benchmark writes to `run/ranker-experiment/results.json`.
+
+### Engineered audio features
+
+PCA uses `log1p(duration_min)`, square-root instrumentalness, and sine and cosine of the log-tempo phase. For example, 80 and 160 BPM have the same tempo coordinates. Key uses sine and cosine along the circle of fifths when the catalog supplies it. Major or minor mode remains its own input. Invalid tempos and key codes become missing values for training-time imputation.

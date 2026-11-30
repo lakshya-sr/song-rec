@@ -41,11 +41,15 @@ AMBER = "#ad5d36"
 GRAY = "#777e78"
 PALETTE = {"Audio only": GREEN, "Hybrid": PURPLE, "Random": GRAY}
 FEATURE_LABELS = {
-    "instrumentalness": "Instrumental",
     "acousticness": "Acoustic",
     "danceability": "Danceability",
-    "duration_min": "Duration",
+    "key_fifths_cos": "Key fifths cos",
+    "key_fifths_sin": "Key fifths sin",
+    "log_duration_min": "Log duration",
     "speechiness": "Speechiness",
+    "sqrt_instrumentalness": "Sqrt instrumental",
+    "tempo_octave_cos": "Tempo octave cos",
+    "tempo_octave_sin": "Tempo octave sin",
 }
 
 
@@ -164,7 +168,8 @@ def feature_charts(x, out):
     ax.set_xticks(range(len(labels)), labels, rotation=45, ha="right", fontsize=8)
     ax.set_yticks(range(len(labels)), labels, fontsize=8)
     fig.colorbar(heatmap, ax=ax, shrink=.79, label="Pearson r")
-    base = correlation.loc[AUDIO, AUDIO]
+    raw_columns = [name for name in AUDIO if name in correlation]
+    base = correlation.loc[raw_columns, raw_columns]
     pairs = base.where(np.triu(np.ones(base.shape, dtype=bool), k=1)).stack()
     if pairs.empty:
         inference = "The available raw audio features have too little joint variation to estimate pairwise correlation."
@@ -496,7 +501,12 @@ def build_dashboard(dataset, playlists_path, out, seed_track):
 
     started = perf_counter()
     x = features(data)
-    feature_stage = Stage("audio-features", "Audio features", feature_charts(x, out), output={
+    feature_note = (
+        "Duration in minutes is log-transformed and instrumentalness uses its square root. "
+        "Tempo is encoded cyclically so doubling the BPM preserves the tempo coordinates. "
+        "When key is supplied, its coordinates follow the circle of fifths."
+    )
+    feature_stage = Stage("audio-features", "Audio features", feature_charts(x, out), note=feature_note, output={
         "columns": list(x.columns),
         "missing_by_feature": x.isna().sum().to_dict(),
         "seed_track_id": seed_track,
