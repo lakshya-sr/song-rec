@@ -7,9 +7,9 @@ Search for a song or artist, select a track, and discover similar music. Afterto
 Use Python 3.11 or later. Place the Spotify Tracks catalog (`dataset.csv`) and the optional Spotify Million Playlist Dataset slice (`mpd.slice.0-999.json`) in the project directory. You can omit `--playlists` to train on audio features alone.
 
 ```sh
-python -m pip install -r requirements.txt
-python song_ml.py train dataset.csv --playlists mpd.slice.0-999.json
-python api.py --port 8000
+python3 -m pip install -r requirements.txt
+python3 -m aftertone.cli train dataset.csv --playlists mpd.slice.0-999.json
+python3 -m aftertone.api --port 8000
 ```
 
 The train command writes the model bundle, figures, and statistics to `run/`. Load joblib files only from trusted sources.
@@ -23,7 +23,7 @@ The discovery UI prefers the seed's catalog genres. The default bundle uses embe
 To enable language filtering, supply a CSV with verified `track_id,language` pairs and two- or three-letter codes such as `hi` for Hindi or `en` for English. Leave unknown tracks out of the CSV. The API can read this file with an existing model bundle.
 
 ```sh
-python3 api.py --port 3000 --languages track_languages.csv
+python3 -m aftertone.api --port 3000 --languages track_languages.csv
 ```
 
 With labels loaded, **Match seed language** filters results to the seed's label when available. Choosing a language directly returns only tracks labeled with that language. A strict genre or language selection can return fewer tracks than requested.
@@ -32,26 +32,27 @@ With labels loaded, **Match seed language** filters results to the seed's label 
 
 | Path | Responsibility |
 | --- | --- |
-| `web/` | Browser UI, styles, and artwork |
-| `diagnostics/` | Plain browser interface for inspecting live requests and offline stages |
-| `api.py` | HTTP endpoints, catalog search, and static file serving |
-| `recommender.py` | Feature engineering, model training, and recommendation ranking |
-| `song_ml.py` | Command-line entry point for training, recommendations, and serving |
-| `evaluate_mpd.py` | Offline playlist evaluation |
-| `evaluate_rankers.py` | Five-fold ranking benchmark |
-| `playlist_neighbors.py` | Direct track co-occurrence scoring |
-| `visualize_pipeline.py` | Generates the pipeline dashboard and its chart PNGs |
+| `aftertone/model.py`, `aftertone/filters.py`, `aftertone/playlist_neighbors.py` | Feature engineering, training, ranking, and catalog filters |
+| `aftertone/api.py`, `aftertone/diagnostics.py` | HTTP endpoints, catalog search, and recommendation traces |
+| `aftertone/cli.py` | Training, recommendations, and serving |
+| `aftertone/evaluation.py`, `aftertone/benchmark.py`, `aftertone/dashboard.py` | Playlist evaluation, five-fold benchmarks, and dashboard generation |
+| `web/discovery/`, `web/diagnostics/`, `web/dashboard/` | Browser assets grouped by interface |
+| `tools/coursework_report.py` | HTML converter for the archived coursework report |
+| `reports/coursework/` | Local coursework reports and their original figures |
+| `run/` | Local models, charts, and evaluation outputs |
+
+The root scripts remain available for the existing CLI commands.
 
 ## Model dashboard
 
 ```sh
-python3 evaluate_rankers.py --out run/ranker_evaluation.json
-python3 visualize_pipeline.py dataset.csv --playlists mpd.slice.0-999.json --ranker-results run/ranker_evaluation.json
+python3 -m aftertone.benchmark --out run/ranker_evaluation.json
+python3 -m aftertone.dashboard dataset.csv --playlists mpd.slice.0-999.json --ranker-results run/ranker_evaluation.json
 ```
 
 Open `run/visualizations/dashboard.html` directly in your browser. It embeds every chart and its inference, so the HTML can be shared on its own. Individual PNGs are saved alongside it. Use `--out` to save a separate run and `--seed-track` to choose the ranking example. For an audio-only dashboard, run the generator with the catalog alone. The script fits the model stages from the input data and leaves the serving bundle in place.
 
-The dashboard shows the engineered feature transforms and the embedding evaluation. The catalog evaluation measures how often embedding neighbors share a genre tag. The playlist evaluation withholds entire playlists before fitting SVD and compares audio, hybrid, and random rankings on the eligible held-out playlists. With `--ranker-results`, the dashboard also shows the five-fold ranking benchmark and its same-artist trade-off. Running `evaluate_mpd.py` against the same slice used to train a saved bundle measures in-slice performance.
+The dashboard shows the engineered feature transforms and playlist evaluation. The evaluation withholds entire playlists before fitting SVD and compares audio, hybrid, and random rankings on the eligible held-out playlists. With `--ranker-results`, the dashboard also shows Hit@10 and Recall@50 from the five-fold ranking benchmark. Running `python3 -m aftertone.evaluation` against the same slice used to train a saved bundle measures in-slice performance.
 
 ## Diagnostics UI
 
@@ -67,10 +68,10 @@ curl 'http://127.0.0.1:8000/featured'
 curl 'http://127.0.0.1:8000/search?q=Gen+Hoshino'
 curl 'http://127.0.0.1:8000/recommend?track_id=5SuOikwiRyPMVoIQDJUgSV&k=5&clean_only=true'
 
-python song_ml.py recommend 5SuOikwiRyPMVoIQDJUgSV --k 5
+python3 -m aftertone.cli recommend 5SuOikwiRyPMVoIQDJUgSV --k 5
 ```
 
-Search returns at most 20 matches. Recommendation requests accept 1–50 results. The server binds to localhost. The original `python song_ml.py serve` entry point also works.
+Search returns at most 20 matches. Recommendation requests accept 1–50 results. The server binds to localhost. The original `python3 song_ml.py serve` entry point also works.
 
 The recommendation API and diagnostics trace accept `genre=auto|any|<catalog tag>` and `language=auto|any|<code>`. Both default to `auto`. An explicit language code only returns matching labeled tracks, so a request for an unavailable label returns an empty list. `GET /catalog-filters` lists the available tags and language codes.
 
@@ -79,9 +80,9 @@ The recommendation API and diagnostics trace accept `genre=auto|any|<catalog tag
 Compare rankers on five disjoint playlist folds, then train an opt-in bundle in a separate directory.
 
 ```sh
-python3 evaluate_rankers.py
-python3 song_ml.py train dataset.csv --playlists mpd.slice.0-999.json --track-cooccurrence --out run/ranker-experiment/engineered/model
-python3 api.py --bundle run/ranker-experiment/engineered/model/song_models.joblib --port 3301
+python3 -m aftertone.benchmark
+python3 -m aftertone.cli train dataset.csv --playlists mpd.slice.0-999.json --track-cooccurrence --out run/ranker-experiment/engineered/model
+python3 -m aftertone.api --bundle run/ranker-experiment/engineered/model/song_models.joblib --port 3301
 ```
 
 The experimental bundle adds direct playlist overlap to the embedding score. Automatic ranking softens the general genre preference and keeps the Indian and film-pop priority. Explicit genre and language filters still restrict the candidate pool. The benchmark writes to `run/ranker_evaluation.json`.

@@ -1,20 +1,21 @@
 import re
-import os
 import base64
+from pathlib import Path
 
 def md_to_html(md_path, html_path):
+    md_path = Path(md_path)
     with open(md_path, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    # Strip carousel and mermaid raw syntax
-    content = re.sub(r'```carousel.*?```', '', content, flags=re.DOTALL)
+    # Keep the carousel's figures in the static report.
+    content = re.sub(r'```carousel[^\n]*\n(.*?)```', r'\1', content, flags=re.DOTALL)
     content = re.sub(r'```mermaid.*?```', '<div class="diagram-box"><b>Architecture Pipeline:</b> Raw Data & Playlists &rarr; Cleaning & Imputation &rarr; PCA & SVD Latent Space &rarr; Bagging & Voting Ensembles &rarr; REST API & Web UI</div>', content, flags=re.DOTALL)
 
     def img_replace(match):
         alt = match.group(1)
-        rel_path = match.group(2)
-        if os.path.exists(rel_path):
-            with open(rel_path, 'rb') as img_f:
+        image = md_path.parent / match.group(2)
+        if image.is_file():
+            with image.open('rb') as img_f:
                 b64 = base64.b64encode(img_f.read()).decode()
             return f'<div class="img-wrap"><img src="data:image/png;base64,{b64}" alt="{alt}"/><div class="caption">{alt}</div></div>'
         return ''
@@ -175,4 +176,5 @@ li {{ margin-bottom: 3px; margin-left: 15px; }}
     print("Generated HTML successfully.")
 
 if __name__ == '__main__':
-    md_to_html('PRACTICAL_EXAMINATION_REPORT.md', 'PRACTICAL_EXAMINATION_REPORT.html')
+    report_dir = Path(__file__).resolve().parents[1] / 'reports' / 'coursework'
+    md_to_html(report_dir / 'PRACTICAL_EXAMINATION_REPORT.md', report_dir / 'PRACTICAL_EXAMINATION_REPORT.html')

@@ -13,8 +13,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from catalog_filters import CatalogFilters
-from playlist_neighbors import contextual_score, fit_track_neighbors, track_similarity
+from .filters import CatalogFilters
+from .playlist_neighbors import contextual_score, fit_track_neighbors, track_similarity
 
 SEED = 42
 AUDIO_VARIANCE = .90
@@ -218,21 +218,6 @@ def recommend(bundle, track_id, k=10, clean_only=False, *, genre="any", language
     return json.loads(rows.to_json(orient="records"))
 
 
-def genre_precision(data, test, embedding, k=10):
-    """Measure shared genre tags for nearest and random tracks on the same holdout."""
-    holdout = data.iloc[test].reset_index(drop=True)
-    tags = [set(value.split("|")) for value in holdout.track_genre]
-    holdout_space = embedding[test]
-    rng = np.random.default_rng(SEED)
-    nearby, random_scores = [], []
-    for seed in rng.choice(len(test), size=min(250, len(test)), replace=False):
-        picks, _ = nearest(holdout, holdout_space, seed, k, False)
-        control = rng.choice(np.delete(np.arange(len(test)), seed), k, replace=False)
-        nearby.append(np.mean([bool(tags[seed] & tags[i]) for i in picks]))
-        random_scores.append(np.mean([bool(tags[seed] & tags[i]) for i in control]))
-    return float(np.mean(nearby)), float(np.mean(random_scores))
-
-
 def train_project(dataset, out, playlists_path=None, *, track_cooccurrence=False):
     """Create the model bundle and reproducible recommendation analysis outputs."""
     out.mkdir(parents=True, exist_ok=True)
@@ -267,7 +252,6 @@ def train_project(dataset, out, playlists_path=None, *, track_cooccurrence=False
         raise ValueError("Track co-occurrence requires a playlist file with tracks found in the catalog.")
 
     embedding = fuse_embeddings(audio_embedding, collaborative)
-    nearby, random_scores = genre_precision(data, test, embedding, k=min(10, len(test) - 1))
 
     catalog = data[IDENTITY + ["explicit"]].copy()
     bundle = {
@@ -285,8 +269,6 @@ def train_project(dataset, out, playlists_path=None, *, track_cooccurrence=False
         audit=audit, train=len(train), test=len(test),
         pca_components=int(space[-1].n_components_),
         pca_variance=float(space[-1].explained_variance_ratio_.sum()),
-        genre_precision_at_10=nearby,
-        random_genre_precision_at_10=random_scores,
         example=recommend(bundle, catalog.track_id.iat[0], 5),
     )
     (out / "results.json").write_text(json.dumps(results, indent=2))

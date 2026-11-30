@@ -5,7 +5,7 @@ from time import perf_counter
 
 import numpy as np
 
-from recommender import COLLABORATIVE_DIM, recommend
+from .model import COLLABORATIVE_DIM, recommend
 
 PIPELINE_DIR = Path("run/visualizations")
 

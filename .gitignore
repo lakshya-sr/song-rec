@@ -1,9 +1,9 @@
 *.csv
 *.joblib
 *.json
+*.swp
 __pycache__/
+/.venv/
 /run/
-/PRACTICAL_EXAMINATION_REPORT.md
-/PRACTICAL_EXAMINATION_REPORT.html
-/PRACTICAL_EXAMINATION_REPORT.pdf
+/reports/coursework/
 /PROJECT_EXPLANATION.md
