@@ -15,6 +15,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import StrMethodFormatter
 import numpy as np
+import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.model_selection import train_test_split
 
@@ -59,6 +60,7 @@ class Chart:
     title: str
     inference: str
     method: str = ""
+    wide: bool = False
 
 
 @dataclass
@@ -75,13 +77,13 @@ def figure(width=6.5, height=3.0):
     return plt.subplots(figsize=(width, height), layout="constrained")
 
 
-def save(out, fig, key, title, inference, method=""):
+def save(out, fig, key, title, inference, method="", *, wide=False):
     filename = key + ".png"
     try:
         fig.savefig(out / filename, dpi=150, facecolor="white")
     finally:
         plt.close(fig)
-    return Chart(filename, title, inference, method)
+    return Chart(filename, title, inference, method, wide)
 
 
 def label_feature(name):
@@ -133,7 +135,56 @@ def catalog_charts(data, audit, out):
     return [cleaning, distribution]
 
 
-def feature_charts(x, out):
+def engineered_feature_chart(data, x, out):
+    fig, axes = plt.subplots(2, 2, figsize=(8.5, 6.1), layout="constrained")
+    duration = data.duration_ms / 60000
+    order = np.argsort(duration.to_numpy())
+    axes[0, 0].plot(duration.iloc[order], x.log_duration_min.iloc[order], color=GREEN)
+    axes[0, 0].set(title="Log duration", xlabel="Duration (minutes)", ylabel="Log-duration feature")
+
+    order = np.argsort(data.instrumentalness.to_numpy())
+    axes[0, 1].plot(data.instrumentalness.iloc[order], x.sqrt_instrumentalness.iloc[order], color=GREEN,
+                    label="Square root")
+    axes[0, 1].plot([0, 1], [0, 1], color=GRAY, linestyle="--", label="Original scale")
+    axes[0, 1].set(title="Square-root instrumentalness", xlabel="Catalog score", ylabel="Model input")
+    axes[0, 1].legend()
+
+    valid = data.tempo.between(60, 240)
+    tempos = data.tempo[valid].sort_values()
+    axes[1, 0].plot(tempos, x.loc[tempos.index, "tempo_octave_sin"], color=GREEN, label="Sine")
+    axes[1, 0].plot(tempos, x.loc[tempos.index, "tempo_octave_cos"], color=PURPLE, label="Cosine")
+    for bpm in (80, 160):
+        axes[1, 0].axvline(bpm, color=GRAY, linestyle=":", linewidth=1)
+    axes[1, 0].set(title="Half-time and double-time tempo", xlabel="Tempo (BPM)", ylabel="Model input",
+                   xticks=[60, 80, 120, 160, 240], xlim=(60, 240), ylim=(-1.1, 1.1))
+    axes[1, 0].legend()
+
+    key_ax = axes[1, 1]
+    key_ax.set(title="Harmonic key on the circle of fifths", aspect="equal")
+    key_ax.set_axis_off()
+    if "key_fifths_cos" in x and x.key_fifths_cos.notna().any():
+        names = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"]
+        key_points = x[["key_fifths_cos", "key_fifths_sin"]].assign(key=pd.to_numeric(data.key, errors="coerce"))
+        key_points = key_points.dropna().drop_duplicates("key")
+        key_ax.add_patch(plt.Circle((0, 0), 1, fill=False, edgecolor="#c7d0c7"))
+        key_ax.scatter(key_points.key_fifths_cos, key_points.key_fifths_sin, color=PURPLE, s=15)
+        for item in key_points.itertuples():
+            key_ax.text(1.16 * item.key_fifths_cos, 1.16 * item.key_fifths_sin, names[int(item.key)],
+                        ha="center", va="center")
+        key_ax.set(xlim=(-1.3, 1.3), ylim=(-1.25, 1.25))
+    else:
+        key_ax.text(.5, .5, "No usable key values", ha="center", va="center", transform=key_ax.transAxes)
+
+    return save(
+        out, fig, "engineered-features", "How the four audio features are transformed",
+        "Log duration compresses long tracks and the square root spreads out small nonzero instrumentalness scores. "
+        "The tempo curves repeat when BPM doubles, and adjacent key positions are a perfect fifth apart.",
+        "Curves and key points use catalog inputs and their encoded values. The tempo panel shows 60–240 BPM.",
+        wide=True,
+    )
+
+
+def feature_charts(data, x, out):
     fig, axes = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained", sharey=True)
     summaries = {}
     for ax, feature, color in zip(axes, ("danceability", "energy"), (GREEN, AMBER)):
@@ -181,7 +232,7 @@ def feature_charts(x, out):
         out, fig, "feature-correlations", "Correlations between model features", inference,
         "Positive and negative values show the direction of a linear relationship. Blank cells lack a defined correlation.",
     )
-    return [distributions, heatmap]
+    return [distributions, heatmap, engineered_feature_chart(data, x, out)]
 
 
 def acoustic_charts(x, space, train, out):
@@ -419,6 +470,55 @@ def example_chart(data, bundle, seed_id, out):
     return chart, {"seed": json.loads(seed[IDENTITY + ["explicit"]].to_json()), "recommendations": recommendations}
 
 
+def ranker_benchmark_charts(report, out):
+    ranks = report["ranks"]
+    labels = list(ranks)
+    baseline = ranks["Current app"]
+    direct = ranks["Track co-occurrence"]
+    combined = ranks["Track, artist and popularity"]
+    folds = report["folds"]
+    colors_by_ranker = {"Current app": GRAY, "Track co-occurrence": GREEN, "Track, artist and popularity": AMBER}
+    colors = [colors_by_ranker.get(name, "#9baba1") for name in labels]
+    fold_note = f"{report['eligible_playlists']:,} eligible queries across {len(folds)} held-out playlist folds."
+
+    fig, axes = plt.subplots(1, 3, figsize=(10.6, 4.5), sharey=True, layout="constrained")
+    for ax, (score, title) in zip(axes, [
+        ("hit@10", "Hit@10"), ("recall@50", "Recall@50"), ("shared_artist@10", "Same artist in top 10"),
+    ]):
+        values = [ranks[name][score] * 100 for name in labels]
+        bars = ax.barh(labels, values, color=colors, height=.62)
+        ax.bar_label(bars, labels=[f"{value:.1f}%" for value in values], padding=3, fontsize=7.5)
+        ax.set(title=title, xlim=(0, max(values) * 1.28 or 1), xlabel="Percent")
+        ax.grid(axis="x", alpha=.65)
+        ax.set_axisbelow(True)
+    axes[0].invert_yaxis()
+    overview = save(
+        out, fig, "ranker-benchmark", "Ranking quality and artist variety",
+        f"Direct co-occurrence moves Hit@10 from {baseline['hit@10']:.2%} to {direct['hit@10']:.2%}. "
+        f"Adding artist and popularity signals reaches {combined['recall@50']:.2%} Recall@50 "
+        f"with {combined['shared_artist@10']:.2%} same-artist results in the top ten.",
+        fold_note + " Each panel uses its own percentage scale.", wide=True,
+    )
+
+    fig, ax = figure(height=3.6)
+    fold_numbers = [entry["fold"] for entry in folds]
+    for name, color in colors_by_ranker.items():
+        values = [entry["hit_at_10"].get(name, np.nan) * 100 for entry in folds]
+        ax.plot(fold_numbers, values, marker="o", color=color, label=name)
+    ax.set(xlabel="Held-out playlist fold", ylabel="Hit@10 (%)", xticks=fold_numbers, ylim=(0, None))
+    ax.legend(loc="lower right")
+    wins = sum(entry["hit_at_10"].get("Track co-occurrence", -1) >
+               entry["hit_at_10"].get("Current app", -1) for entry in folds)
+    consistency = save(
+        out, fig, "ranker-folds", "Top-10 retrieval across folds",
+        f"Direct track co-occurrence improved Hit@10 in {wins} of {len(folds)} folds. "
+        "The fold-to-fold range shows how the result varies with the playlists held out.",
+        fold_note + " Each fold refits playlist signals on its training playlists.",
+        wide=True,
+    )
+    return [overview, consistency]
+
+
 def write_dashboard(out, stages, metrics, source):
     stylesheet = Path(__file__).with_name("dashboard") / "style.css"
     css = stylesheet.read_text(encoding="utf-8")
@@ -436,7 +536,8 @@ def write_dashboard(out, stages, metrics, source):
         for chart in stage.charts:
             image = base64.b64encode((out / chart.filename).read_bytes()).decode("ascii")
             method = f'<p class="method">{escape(chart.method)}</p>' if chart.method else ""
-            figures.append(f"""<figure class="chart">
+            chart_class = "chart chart-wide" if chart.wide else "chart"
+            figures.append(f"""<figure class="{chart_class}">
   <h3>{escape(chart.title)}</h3>
   <img src="data:image/png;base64,{image}" alt="{escape(chart.title)}" loading="lazy">
   <figcaption>
@@ -486,7 +587,7 @@ def write_dashboard(out, stages, metrics, source):
     return dashboard
 
 
-def build_dashboard(dataset, playlists_path, out, seed_track):
+def build_dashboard(dataset, playlists_path, out, seed_track, ranker_results=None):
     started = perf_counter()
     data, audit = load_catalog(dataset)
     if len(data) < 6:
@@ -501,12 +602,19 @@ def build_dashboard(dataset, playlists_path, out, seed_track):
 
     started = perf_counter()
     x = features(data)
+    sources = {"catalog": dataset.name, "playlists": playlists_path.name if playlists_path else None}
+    ranker_report = None
+    if ranker_results is not None:
+        ranker_report = json.loads(ranker_results.read_text(encoding="utf-8"))
+        if (ranker_report.get("sources") != sources or ranker_report.get("audio_feature_columns") != list(x.columns)
+                or ranker_report.get("catalog_tracks") != len(data)):
+            raise ValueError("Ranker results must match the catalog and playlist filenames, track count, and audio features.")
     feature_note = (
         "Duration in minutes is log-transformed and instrumentalness uses its square root. "
         "Tempo is encoded cyclically so doubling the BPM preserves the tempo coordinates. "
         "When key is supplied, its coordinates follow the circle of fifths."
     )
-    feature_stage = Stage("audio-features", "Audio features", feature_charts(x, out), note=feature_note, output={
+    feature_stage = Stage("audio-features", "Audio features", feature_charts(data, x, out), note=feature_note, output={
         "columns": list(x.columns),
         "missing_by_feature": x.isna().sum().to_dict(),
         "seed_track_id": seed_track,
@@ -601,6 +709,9 @@ def build_dashboard(dataset, playlists_path, out, seed_track):
         evaluation_stage.output["playlist_evaluation"] = playlist_output
     else:
         evaluation_stage.note = "Playlist continuation needs at least two playlists to create separate train and test splits."
+    if ranker_report is not None:
+        evaluation_stage.charts.extend(ranker_benchmark_charts(ranker_report, out))
+        evaluation_stage.output["ranker_benchmark"] = ranker_report
     evaluation_stage.elapsed_ms = (perf_counter() - started) * 1000
 
     started = perf_counter()
@@ -616,12 +727,16 @@ def build_dashboard(dataset, playlists_path, out, seed_track):
         ("Playlist factors available", f"{covered / len(data):.1%}", f"{covered:,} catalog tracks with a playlist vector"),
     ]
     if headline:
-        metrics.append(("Held-out playlist hit@10", *headline))
+        metrics.append(("Embedding Hit@10", *headline))
+    if ranker_report:
+        direct = ranker_report["ranks"]["Track co-occurrence"]
+        metrics.append(("Co-occurrence Hit@10", f"{direct['hit@10']:.1%}",
+                        f"{ranker_report['eligible_playlists']:,} queries across {len(ranker_report['folds'])} folds"))
     source = f"Catalog file · {dataset.name}"
     if playlists_path:
         source += f"     Playlist file · {playlists_path.name}"
     report = {
-        "source": {"catalog": dataset.name, "playlists": playlists_path.name if playlists_path else None},
+        "source": sources,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "stages": [asdict(stage) for stage in stages],
     }
@@ -629,12 +744,12 @@ def build_dashboard(dataset, playlists_path, out, seed_track):
     return write_dashboard(out, stages, metrics, source)
 
 
-def generate_dashboard(dataset, playlists_path, out, seed_track):
+def generate_dashboard(dataset, playlists_path, out, seed_track, ranker_results=None):
     """Render all files before publishing the self-contained dashboard."""
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".pipeline-", dir=out) as temporary:
         staging = Path(temporary)
-        dashboard = build_dashboard(dataset, playlists_path, staging, seed_track)
+        dashboard = build_dashboard(dataset, playlists_path, staging, seed_track, ranker_results)
         for chart in staging.glob("*.png"):
             chart.replace(out / chart.name)
         dashboard = dashboard.replace(out / dashboard.name)
@@ -650,6 +765,7 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("run/visualizations"),
                         help="Where to write dashboard.html and the chart PNGs")
     parser.add_argument("--seed-track", help="Catalog track ID for the ranking example")
+    parser.add_argument("--ranker-results", type=Path, help="Optional JSON report generated by evaluate_rankers.py")
     args = parser.parse_args()
 
     plt.rcParams.update({
@@ -668,7 +784,7 @@ def main():
         "legend.frameon": False,
     })
     try:
-        dashboard = generate_dashboard(args.dataset, args.playlists, args.out, args.seed_track)
+        dashboard = generate_dashboard(args.dataset, args.playlists, args.out, args.seed_track, args.ranker_results)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     print(f"Dashboard written to {dashboard.resolve()}")

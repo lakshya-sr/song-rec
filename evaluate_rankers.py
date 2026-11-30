@@ -176,6 +176,8 @@ def evaluate(dataset, playlist_file, folds):
     if not overall_coverage:
         raise ValueError("None of the test playlists has at least two distinct catalog tracks.")
     return {
+        "sources": {"catalog": dataset.name, "playlists": playlist_file.name},
+        "audio_feature_columns": list(x.columns),
         "catalog_tracks": len(catalog),
         "playlists": len(playlists),
         "eligible_playlists": len(overall_coverage),
@@ -193,7 +195,7 @@ def main():
     parser.add_argument("--dataset", type=Path, default=Path("dataset.csv"))
     parser.add_argument("--playlists", type=Path, default=Path("mpd.slice.0-999.json"))
     parser.add_argument("--folds", type=int, default=5)
-    parser.add_argument("--out", type=Path, default=Path("run/ranker-experiment/results.json"))
+    parser.add_argument("--out", type=Path, default=Path("run/ranker_evaluation.json"))
     args = parser.parse_args()
     report = evaluate(args.dataset, args.playlists, args.folds)
     args.out.parent.mkdir(parents=True, exist_ok=True)

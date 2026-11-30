@@ -45,12 +45,13 @@ With labels loaded, **Match seed language** filters results to the seed's label 
 ## Model dashboard
 
 ```sh
-python3 visualize_pipeline.py dataset.csv --playlists mpd.slice.0-999.json
+python3 evaluate_rankers.py --out run/ranker_evaluation.json
+python3 visualize_pipeline.py dataset.csv --playlists mpd.slice.0-999.json --ranker-results run/ranker_evaluation.json
 ```
 
-Open `run/visualizations/dashboard.html` directly in your browser. It embeds every chart and its inference, so the HTML can be shared on its own. Individual PNGs are saved alongside it. Use `--out` to save a separate run and `--seed-track` to choose the ranking example. Omit `--playlists` for an audio-only dashboard. The script fits the model stages from the input data and leaves the serving bundle in place.
+Open `run/visualizations/dashboard.html` directly in your browser. It embeds every chart and its inference, so the HTML can be shared on its own. Individual PNGs are saved alongside it. Use `--out` to save a separate run and `--seed-track` to choose the ranking example. For an audio-only dashboard, run the generator with the catalog alone. The script fits the model stages from the input data and leaves the serving bundle in place.
 
-The dashboard evaluates the embedding ranker. The catalog evaluation measures how often embedding neighbors share a genre tag. The playlist evaluation withholds entire playlists before fitting SVD and compares audio, hybrid, and random rankings on the eligible held-out playlists. Running `evaluate_mpd.py` against the same slice used to train a saved bundle measures in-slice performance.
+The dashboard shows the engineered feature transforms and the embedding evaluation. The catalog evaluation measures how often embedding neighbors share a genre tag. The playlist evaluation withholds entire playlists before fitting SVD and compares audio, hybrid, and random rankings on the eligible held-out playlists. With `--ranker-results`, the dashboard also shows the five-fold ranking benchmark and its same-artist trade-off. Running `evaluate_mpd.py` against the same slice used to train a saved bundle measures in-slice performance.
 
 ## Diagnostics UI
 
@@ -79,11 +80,11 @@ Compare rankers on five disjoint playlist folds, then train an opt-in bundle in 
 
 ```sh
 python3 evaluate_rankers.py
-python3 song_ml.py train dataset.csv --playlists mpd.slice.0-999.json --track-cooccurrence --out run/ranker-experiment/model
-python3 api.py --bundle run/ranker-experiment/model/song_models.joblib --port 3300
+python3 song_ml.py train dataset.csv --playlists mpd.slice.0-999.json --track-cooccurrence --out run/ranker-experiment/engineered/model
+python3 api.py --bundle run/ranker-experiment/engineered/model/song_models.joblib --port 3301
 ```
 
-The experimental bundle adds direct playlist overlap to the embedding score. Automatic ranking softens the general genre preference and keeps the Indian and film-pop priority. Explicit genre and language filters still restrict the candidate pool. The benchmark writes to `run/ranker-experiment/results.json`.
+The experimental bundle adds direct playlist overlap to the embedding score. Automatic ranking softens the general genre preference and keeps the Indian and film-pop priority. Explicit genre and language filters still restrict the candidate pool. The benchmark writes to `run/ranker_evaluation.json`.
 
 ### Engineered audio features
 

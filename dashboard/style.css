@@ -87,6 +87,7 @@ a { color: inherit; }
 .section-heading h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); letter-spacing: -.045em; }
 .chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .chart-grid > :only-child { grid-column: 1 / -1; }
+.chart-grid > .chart-wide { grid-column: 1 / -1; }
 #evaluation .chart-grid > :first-child { grid-column: 1 / -1; }
 .chart {
   display: flex;
@@ -106,6 +107,7 @@ a { color: inherit; }
   margin: auto;
   padding-block: 10px;
 }
+.chart-wide img { max-width: 980px; }
 .chart figcaption { margin-top: auto; }
 .inference {
   display: grid;
