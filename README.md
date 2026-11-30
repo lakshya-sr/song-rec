@@ -1,6 +1,6 @@
 # Aftertone
 
-Search for a song or artist, select a track, and discover similar music. Aftertone combines PCA on audio features with truncated SVD on Spotify playlist co-occurrence.
+Search  for a song or artist, select a track, and discover similar music. Aftertone combines PCA on audio features with truncated SVD on Spotify playlist co-occurrence.
 
 ## Run locally
 
