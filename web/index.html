@@ -1,57 +1,152 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Song Recommender API Console</title>
-<link rel="stylesheet" href="/console.css">
-<script src="/console.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101210">
+  <meta name="description" content="Find similar songs by starting with a track you love.">
+  <title>Aftertone · Music discovery</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-<header class="masthead">
-  <div class="frame intro">
-    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> Song Recommender</div>
-    <h1>API Console</h1>
-    <p>Find a track, explore its audio neighbors, or check the catalog service.</p>
-  </div>
-</header>
-<main class="frame layout">
-  <section class="request panel" aria-labelledby="request-title">
-    <h2 id="request-title">Request</h2>
-    <label for="endpoint">Endpoint</label>
-    <select id="endpoint">
-      <option value="search">GET /search</option>
-      <option value="recommend">GET /recommend</option>
-      <option value="health">GET /health</option>
-    </select>
-    <form id="request-form">
-      <div id="search-fields">
-        <label for="query">Track or artist</label>
-        <input id="query" type="search" value="Gen Hoshino" maxlength="120" required>
-      </div>
-      <div id="recommend-fields" hidden>
-        <label for="track-id">Track ID</label>
-        <input id="track-id" value="5SuOikwiRyPMVoIQDJUgSV" required disabled>
-        <label for="count">Number of results</label>
-        <input id="count" type="number" min="1" max="50" value="5" required disabled>
-        <label class="checkbox"><input id="clean-only" type="checkbox" disabled> Exclude explicit tracks</label>
-      </div>
-      <p class="health-note" id="health-fields" hidden>Returns service status and the number of tracks in the catalog.</p>
-      <div class="path" id="request-path" aria-label="Request path"></div>
-      <button class="primary" id="send" type="submit">Send request <span aria-hidden="true">→</span></button>
-    </form>
-  </section>
-  <section class="response panel" aria-labelledby="response-title">
-    <div class="response-heading">
-      <h2 id="response-title">Response</h2>
-      <p id="status" role="status"></p>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+    <symbol id="icon-bookmark" viewBox="0 0 24 24"><path d="M6 5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v15l-6-4-6 4z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="icon-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-left" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
+    <symbol id="icon-note" viewBox="0 0 24 24"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="wordmark" id="home" href="/" aria-label="Aftertone home"><span class="record-mark" aria-hidden="true"></span>Aftertone</a>
+      <nav class="navigation" aria-label="Main">
+        <button class="nav-item is-current" id="discover-nav" type="button" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="#icon-compass"></use></svg><span>Discover</span>
+        </button>
+        <button class="nav-item" id="saved-nav" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg><span>Saved</span>
+        </button>
+      </nav>
+      <div class="catalog-status" id="catalog-status" hidden></div>
     </div>
-    <div id="results"><p class="empty">Send a request to see the response.</p></div>
-    <details id="raw-panel" hidden>
-      <summary>Raw response</summary>
-      <pre id="raw"></pre>
-    </details>
-  </section>
-</main>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="hero" id="hero" aria-labelledby="hero-title">
+      <div class="hero-art" aria-hidden="true">
+        <img src="/assets/vinyl.webp" alt="" fetchpriority="high">
+      </div>
+      <div class="hero-content">
+        <h1 id="hero-title">Find your next <span>favorite track.</span></h1>
+        <p>Start with a song you love. Discover more music with a similar sound.</p>
+        <form class="search-form" id="search-form" role="search">
+          <label class="visually-hidden" for="query">Song title or artist</label>
+          <svg class="icon search-icon" aria-hidden="true"><use href="#icon-search"></use></svg>
+          <input id="query" name="q" type="search" placeholder="Search songs or artists" maxlength="120" autocomplete="off" required>
+          <button class="icon-button clear-button" id="clear-search" type="button" aria-label="Clear search" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+          </button>
+          <button class="search-button" type="submit">Search <svg class="icon" aria-hidden="true"><use href="#icon-right"></use></svg></button>
+        </form>
+      </div>
+    </section>
+
+    <section class="content-section" id="featured-section" aria-labelledby="featured-title">
+      <div class="section-heading">
+        <h2 id="featured-title">Suggested tracks</h2>
+        <p>Pick a track to find songs like it.</p>
+      </div>
+      <ul class="featured-grid" id="featured-tracks"></ul>
+      <p class="message" id="featured-message" hidden></p>
+    </section>
+
+    <section class="content-section" id="search-section" aria-labelledby="search-title" hidden>
+      <div class="section-heading">
+        <h2 id="search-title" tabindex="-1">Search results</h2>
+        <p id="search-summary">Choose a song to find similar tracks.</p>
+      </div>
+      <ul class="track-list" id="search-tracks"></ul>
+      <p class="message" id="search-message" hidden></p>
+    </section>
+
+    <section class="content-section" id="recommend-section" aria-labelledby="recommend-title" hidden>
+      <button class="back-button" id="back" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-left"></use></svg><span>Back to discovery</span>
+      </button>
+      <div class="section-heading">
+        <h2 id="recommend-title" tabindex="-1">Similar tracks</h2>
+      </div>
+      <div class="seed-panel">
+        <div class="seed-details">
+          <div id="seed-art"></div>
+          <div class="seed-text">
+            <p class="seed-label">Based on</p>
+            <h3 id="seed-title"></h3>
+            <p id="seed-artist"></p>
+          </div>
+        </div>
+        <div class="filters">
+          <div class="count-filter">
+            <label for="count">Results</label>
+            <select id="count">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+          </div>
+          <div class="count-filter">
+            <label for="genre">Genre</label>
+            <select id="genre">
+              <option value="auto">Prefer seed genre</option>
+              <option value="any">Any genre</option>
+            </select>
+          </div>
+          <div class="count-filter" id="language-filter" hidden>
+            <label for="language">Language</label>
+            <select id="language">
+              <option value="auto">Match seed language</option>
+              <option value="any">Any language</option>
+            </select>
+          </div>
+          <label class="clean-filter">
+            <input id="clean-only" type="checkbox"><span class="switch" aria-hidden="true"></span> Hide explicit
+          </label>
+        </div>
+      </div>
+      <p class="filter-note" id="language-note" hidden>Language filtering requires track language labels. Genre tags can help find a musical style.</p>
+      <ul class="track-list" id="recommend-tracks"></ul>
+      <p class="message" id="recommend-message" hidden></p>
+    </section>
+
+    <section class="content-section saved-section" id="saved-section" aria-labelledby="saved-title" hidden>
+      <div class="section-heading">
+        <h1 id="saved-title" tabindex="-1">Saved tracks</h1>
+        <p>Your shortlist is stored in this browser.</p>
+      </div>
+      <ul class="track-list" id="saved-tracks"></ul>
+      <div class="saved-empty" id="saved-empty">
+        <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>
+        <h2>Nothing saved yet</h2>
+        <p>Use the bookmark next to a track to find it here later.</p>
+        <button class="secondary-button" id="saved-discover" type="button">Explore tracks <svg class="icon" aria-hidden="true"><use href="#icon-right"></use></svg></button>
+      </div>
+    </section>
+
+    <div class="visually-hidden" id="announcements" role="status" aria-live="polite" aria-atomic="true"></div>
+  </main>
+
+  <footer class="shell footer">
+    <span class="footer-brand"><span class="record-mark" aria-hidden="true"></span>Aftertone</span>
+    <span>Music discovery with Spotify catalog data</span>
+  </footer>
 </body>
 </html>

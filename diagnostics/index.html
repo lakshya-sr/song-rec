@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aftertone diagnostics</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/diagnostics/style.css">
+  <script src="/diagnostics/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a href="/">← Song discovery</a>
+    <h1>Aftertone diagnostics</h1>
+    <nav aria-label="Diagnostics sections">
+      <a href="#live-title">Live requests</a>
+      <a href="#pipeline-title">Offline pipeline run</a>
+    </nav>
+  </header>
+  <main>
+    <section aria-labelledby="live-title">
+      <h2 id="live-title">Live requests</h2>
+      <form id="request-form">
+        <label for="endpoint">Request</label>
+        <select id="endpoint">
+          <option value="/diagnostics/trace" selected>Recommendation trace</option>
+          <option value="/recommend">Recommendations</option>
+          <option value="/search">Catalog search</option>
+          <option value="/health">Health</option>
+        </select>
+        <div class="fields" id="search-fields" hidden>
+          <label for="query">Song or artist</label>
+          <input id="query" type="search" value="Gen Hoshino" maxlength="120" required disabled>
+        </div>
+        <div class="fields" id="recommend-fields">
+          <label for="track-id">Track ID</label>
+          <input id="track-id" value="5SuOikwiRyPMVoIQDJUgSV" required>
+          <label for="count">Count</label>
+          <input id="count" type="number" min="1" max="50" value="5" required>
+          <label for="genre">Genre</label>
+          <input id="genre" value="auto" size="10" required>
+          <label for="language">Language</label>
+          <input id="language" value="auto" size="8" required>
+          <label><input id="clean-only" type="checkbox"> Hide explicit</label>
+        </div>
+        <button id="send" type="submit">Run request</button>
+      </form>
+      <p class="muted">Browser time includes response download. Server time covers request handling and JSON encoding.</p>
+      <p id="request-status" role="status"></p>
+      <dl id="request-metrics" class="metrics" hidden></dl>
+      <details id="response-panel" hidden>
+        <summary>Raw response</summary>
+        <pre id="response"></pre>
+      </details>
+      <div id="live-stages"></div>
+    </section>
+    <section aria-labelledby="pipeline-title">
+      <h2 id="pipeline-title">Offline pipeline run</h2>
+      <p>Saved stages from the dashboard generator. Stage times include chart generation.</p>
+      <button type="button" id="refresh-pipeline">Refresh pipeline results</button>
+      <p id="pipeline-status" role="status"></p>
+      <div id="pipeline-stages"></div>
+    </section>
+  </main>
+</body>
+</html>

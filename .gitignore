@@ -1,6 +1,7 @@
 *.csv
 *.joblib
 *.json
+__pycache__/
 /run/
 /PRACTICAL_EXAMINATION_REPORT.md
 /PRACTICAL_EXAMINATION_REPORT.html
